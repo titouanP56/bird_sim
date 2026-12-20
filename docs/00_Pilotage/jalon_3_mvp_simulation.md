@@ -42,10 +42,10 @@ Donner vie au moteur de simulation en implémentant le **périmètre v1 (MVP vit
 **Objectif :** Coder et valider unitairement les équations vitales de l'agent ([[ODD_Agent_Sous_Modeles_Biophysiques]]) sous forme de fonctions mathématiques pures, indépendantes de la boucle de simulation.
 
 **Ce qu'il faut faire :**
-- [ ] **`energetics.py` :** Implémenter le calcul de la fraction de vol battu ($\alpha_{\text{flap}}$), la dépense énergétique sur $\Delta t = 5\text{ min}$ ($\Delta E_{\text{out}}$ selon `PERCHED`, `SOARING_GLIDING`, `FLAPPING`) et la digestion du jabot ($\Delta E_{\text{in}}$).
-- [ ] **`foraging.py` :** Implémenter la résolution d'attaque en mode v1 (probabilité fixe `baseline_attack_success_prob = 0.282` lorsque `use_glmm_attack: false`, tout en laissant le branchement prêt pour la v2).
-- [ ] **`movement.py` :** Implémenter le score d'attractivité $U(c')$ (avec la distance au nid impérativement **en kilomètres** et sans terme humain) ainsi que le tirage Softmax $P(c' \mid c)$ numériquement stable (soustraction du max avant `exp`).
-- [ ] Écrire des tests unitaires ciblés couvrant les cas limites : vent fort/nul, jabot vide/plein, stabilité du Softmax pour de grandes distances, absence de valeurs `NaN`.
+- [x] **`energetics.py` :** Implémenter le calcul de la fraction de vol battu ($\alpha_{\text{flap}}$), la dépense énergétique sur $\Delta t = 5\text{ min}$ ($\Delta E_{\text{out}}$ selon `PERCHED`, `SOARING_GLIDING`, `FLAPPING`) et la digestion du jabot ($\Delta E_{\text{in}}$).
+- [x] **`foraging.py` :** Implémenter la résolution d'attaque en mode v1 (probabilité fixe `baseline_attack_success_prob = 0.282` lorsque `use_glmm_attack: false`, tout en laissant le branchement prêt pour la v2).
+- [x] **`movement.py` :** Implémenter le score d'attractivité $U(c')$ (avec la distance au nid impérativement **en kilomètres** et sans terme humain) ainsi que le tirage Softmax $P(c' \mid c)$ numériquement stable (soustraction du max avant `exp`).
+- [x] Écrire des tests unitaires ciblés couvrant les cas limites : vent fort/nul, jabot vide/plein, stabilité du Softmax pour de grandes distances, absence de valeurs `NaN`.
 
 **Livrables :**
 - `src/bonelli_ibm/agents/energetics.py`, `foraging.py`, `movement.py` implémentés.
