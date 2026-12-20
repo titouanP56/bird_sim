@@ -30,25 +30,27 @@ Figer l'organisation du code et les règles de communication entre modules avant
 
 * **Critère de validation :** Faire tourner une boucle à blanc pendant 100 tours avec un agent « bouchon » (qui avance tout droit) dans un environnement vide (valeurs constantes), sans erreur.
 
-## Jalon 3 : Moteur Temporel & Environnement Isolé (Le « Monde »)
+## Jalon 3 : MVP Simulation v1 (Moteur, Agent & Environnement Synthétique) — ✅ Validé
 
-Construire l'horloge de la simulation et toute la physique des Alpilles, toujours sans l'intelligence artificielle de l'aigle.
+Détails dans [[jalon_3_mvp_simulation]].
 
-* **Ordonnanceur (Scheduler) :** Coder la boucle principale qui fait avancer le temps, met à jour la météo et synchronise les tours.
+Valider de bout en bout le moteur temporel et le module comportemental de l'Aigle de Bonelli sur un terrain synthétique contrôlé, avant d'introduire la complexité des données SIG réelles.
 
-* **Couches physiques des Alpilles :** Charger les données SIG (relief MNT, occupation du sol) et coder les calculs environnementaux (ascendances aérologiques, cartes de proies, dérangement) derrière l'interface définie au Jalon 2.
+* **Environnement synthétique (`MockEnvironment`) :** Massif simplifié respectant `EnvironmentInterface` (crête, habitats ouverts/fermés, territoire voisin, météo avec coupure thermique Mistral $> 12{,}87\text{ m}\cdot\text{s}^{-1}$).
+* **Module Aigle de Bonelli v1 (`agents/`) :** Sous-modèles biophysiques (énergétique, chasse, mouvement SSF Softmax, mémoire spatiale) et machine à états pilotée par `bonelli.yaml`.
+* **Ordonnanceur & Export v1 :** `SimulationScheduler` multi-échelles et export `Parquet`/`CSV` avec métriques journalières alignées sur les cibles GPS.
+* **Critère de validation :** Simulation viable et reproductible sur 30 jours, budget énergétique borné et cohérent, vol majoritairement plané.
 
-* **Critère de validation :** Générer des cartes de contrôle (ex. vérifier que le vent sur les crêtes crée bien des ascendances) et valider que l'environnement répond correctement seul, avant d'y placer le moindre oiseau.
+## Jalon 4 : Environnement Réel des Alpilles & Simulation de Couple — 🔄 En cours
 
-## Jalon 4 : Implémentation du Module "Aigle de Bonelli"
+Détails dans [[jalon_4_environnement_alpilles]].
 
-Coder la logique biologique sous forme de briques comportementales réutilisables.
+Remplacer `MockEnvironment` par les vraies couches physiques et SIG du massif des Alpilles derrière `EnvironmentInterface`, sans modifier `core/` ni `agents/`.
 
-* **Architecture par composants (ou Stratégies) :** Découper les comportements en modules indépendants (Déplacement, Chasse/Énergie, Territorialité, Reproduction, Dispersion).
-
-* **Paramétrage biologique :** Injection des traits d'histoire de vie (taux de mortalité, rayon de chasse, besoins énergétiques) depuis un fichier dédié `bonelli.yaml`.
-
-* **Critère de validation :** Simulation fonctionnelle d'un couple d'aigles sur les Alpilles montrant un budget énergétique cohérent et une utilisation réaliste de l'espace.
+* **Couches SIG (`gis_loader.py`) :** Chargement des rasters réels des Alpilles en Lambert-93 (`EPSG:2154`) : MNT (altitude, pente, exposition), détectabilité $D_{\text{CLC}}$, perchoirs, nids et territoires voisins ($K_{95\%}$).
+* **Aérologie & Trophique (`aerology.py`, `trophic.py`) :** Ascendances orographiques et thermiques réelles (coupure Mistral), série météo des Alpilles et rencontre de proies sur habitats réels.
+* **Simulation de couple :** Exécution et visualisation d'un couple (mâle + femelle) sur les vraies Alpilles via `AlpillesEnvironment`.
+* **Critère de validation :** Cartes de contrôle aérologiques validées (temps calme vs Mistral) et simulation fonctionnelle sur 30 jours d'un couple avec budget énergétique cohérent et utilisation réaliste du massif.
 
 ## Jalon 5 : Observabilité, Logs & Découplage I/O
 

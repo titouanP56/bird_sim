@@ -58,10 +58,10 @@ Donner vie au moteur de simulation en implémentant le **périmètre v1 (MVP vit
 **Objectif :** Assembler le cycle de décision complet de l'oiseau ([[ODD_Agent_Cycle_Comportemental]]) et le faire avancer dans la boucle temporelle multi-échelle ([[ODD_Env_Dynamique_et_Planification]]).
 
 **Ce qu'il faut faire :**
-- [ ] **`state_machine.py` :** Implémenter toutes les transitions d'états (`ROOSTING`, `NEST_ATTENDANCE`, `TRANSIT_SOARING`, `FORAGING_SEARCH`, `HUNTING_ATTACK`, `FEEDING`, `TERRITORIAL_DEFENSE`), y compris la bascule vol $\leftrightarrow$ affût (`PERCHED`), l'abandon de spot infructueux et le retour systématique au dortoir à la nuit ou par tempête.
-- [ ] **`raptor.py` :** Implémenter `RaptorAgent` (gestion des variables d'état, injection de `EnvironmentInterface`, `SpeciesConfig` et `rng`, méthode `step()`).
-- [ ] **`scheduler.py` :** Implémenter `SimulationScheduler` orchestrant l'initialisation ($t=0$) et les boucles emboîtées ($24\text{ h}$, $1\text{ h}$, $5\text{ min}$) avec collecte de `AgentTelemetry`.
-- [ ] Écrire des tests unitaires sur la machine à états (vérifier qu'aucun état ne peut bloquer l'aigle) et un test d'intégration sur 48 h simulées.
+- [x] **`state_machine.py` :** Implémenter toutes les transitions d'états (`ROOSTING`, `NEST_ATTENDANCE`, `TRANSIT_SOARING`, `FORAGING_SEARCH`, `HUNTING_ATTACK`, `FEEDING`, `TERRITORIAL_DEFENSE`), y compris la bascule vol $\leftrightarrow$ affût (`PERCHED`), l'abandon de spot infructueux et le retour systématique au dortoir à la nuit ou par tempête.
+- [x] **`raptor.py` :** Implémenter `RaptorAgent` (gestion des variables d'état, injection de `EnvironmentInterface`, `SpeciesConfig` et `rng`, méthode `step()`).
+- [x] **`scheduler.py` :** Implémenter `SimulationScheduler` orchestrant l'initialisation ($t=0$) et les boucles emboîtées ($24\text{ h}$, $1\text{ h}$, $5\text{ min}$) avec collecte de `AgentTelemetry`.
+- [x] Écrire des tests unitaires sur la machine à états (vérifier qu'aucun état ne peut bloquer l'aigle) et un test d'intégration sur 48 h simulées.
 
 **Livrables :**
 - `src/bonelli_ibm/agents/state_machine.py`, `raptor.py` et `src/bonelli_ibm/core/scheduler.py` implémentés.
