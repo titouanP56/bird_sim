@@ -43,6 +43,8 @@ kinematics:
 energetics:
   bmr_male_kj_day: 650.0                # [À CALIBRER] Métabolisme basal mâle (kJ/jour)
   bmr_female_kj_day: 780.0              # [À CALIBRER] Métabolisme basal femelle (kJ/jour)
+  energy_max_male_kj: 6000.0            # [À CALIBRER] Plafond de réserve énergétique mâle E_max (~4-5 j de jeûne, kJ)
+  energy_max_female_kj: 7200.0          # [À CALIBRER] Plafond de réserve énergétique femelle E_max (~4-5 j de jeûne, kJ)
   cost_perched_mult_bmr: 1.5            # [À CALIBRER] Multiplicateur BMR au repos/perché
   cost_soaring_mult_bmr: 2.2            # [À CALIBRER] Multiplicateur BMR en vol plané/orographique
   cost_flapping_mult_bmr: 11.0          # [À CALIBRER] Multiplicateur BMR en vol battu (très coûteux)
@@ -88,3 +90,52 @@ spatial:
   nests_per_territory: [2, 3]           # Nombre typique de nids alternatifs par territoire
   nest_buffer_radius_m: 25.0            # Rayon de détection d'une visite/présence au nid (m)
   nest_excursion_min_time_s: 600.0      # Seuil temporel (10 min) hors de 25 m pour clore une visite (s)
+
+# ------------------------------------------------------------------------------
+# 6. MACHINE À ÉTATS FINIS (FSM) & HYSTÉRÉSIS ÉNERGÉTIQUE (ADR-04, ZÉRO HUMAIN)
+# ------------------------------------------------------------------------------
+fsm:
+  storm_wind_speed_ms: 20.0             # Vent violent forçant la mise à l'abri immédiate en ROOSTING (m/s)
+  heavy_rainfall_mm: 5.0                # Pluie horaire intense forçant la mise à l'abri en ROOSTING (mm/h)
+  soaring_uplift_threshold_ms: 0.75     # Ascendance minimale pour basculer en vol plané SOARING_GLIDING (m/s)
+  give_up_steps: 6                      # Nombre max de pas (6 x 5 min = 30 min) sans détection sur un spot
+  emergency_energy_threshold: 0.25      # Fraction de E_max déclenchant la survie d'urgence (< 25%)
+  hunt_energy_threshold: 0.70           # Fraction de E_max sous laquelle la chasse peut s'activer (< 70%)
+  satiety_energy_threshold: 0.85        # Fraction de E_max déclenchant le repos diurne posé (>= 85%)
+  incubation_crop_threshold: 0.10       # Fraction minimale du jabot maintenant l'incubation au nid (> 10%)
+  hunt_crop_threshold: 0.35             # Fraction du jabot sous laquelle la chasse peut s'activer (< 35%)
+  satiety_crop_threshold: 0.70          # Fraction du jabot déclenchant le repos/digestion posé (>= 70%)
+  intruder_k95_alert_threshold: 0.85    # Poids K95% voisin déclenchant TERRITORIAL_DEFENSE
+  lay_julian_day: 55                    # Jour julien moyen de ponte (~24 février)
+  incubation_days: 39                   # Durée moyenne d'incubation (jours)
+  rearing_days: 63                      # Durée moyenne d'élevage au nid (jours)
+  post_fledging_days: 90                # Durée moyenne de dépendance post-envol (jours)
+
+# ------------------------------------------------------------------------------
+# 7. MOUVEMENT SSF (STEP-SELECTION FUNCTION) & MÉMOIRE SPATIALE (ADR-04)
+# ------------------------------------------------------------------------------
+ssf:
+  w_uplift: 1.0                         # Poids de l'attraction aérologique w_uplift / w_sink_min
+  w_hunt: 2.0                           # Poids de la qualité trophique D_CLC et de la mémoire M(c')
+  w_cpf: 0.25                           # Poids de base Central Place Forager (pénalité par km au nid)
+  w_territorial: 4.0                    # Poids d'exclusion territoriale inter-voisin (K95%)
+  k_memory: 0.5                         # Taux de maturation de l'expérience lambda_Exp (1/an)
+  memory_learning_rate: 0.25            # Taux d'apprentissage EMA de la carte cognitive M(c')
+  memory_grid_resolution_m: 500.0       # Résolution spatiale de la grille de mémoire cognitive (m)
+  default_flight_agl_m: 120.0           # Hauteur de vol nominale au-dessus du sol en transit/prospection (m)
+  foraging_ring_radii_frac: [0.12, 0.25] # Rayons relatifs (fraction de v_cruise * dt) en FORAGING_SEARCH
+  transit_ring_radii_frac: [0.20, 0.45]  # Rayons relatifs (fraction de v_cruise * dt) en TRANSIT_SOARING
+  surprise_slope_threshold_deg: 20.0    # Pente minimale permettant une attaque par surprise masquée (°)
+  cpf_multipliers:
+    male:
+      NON_BREEDING: 0.5
+      PRE_BREEDING: 1.0
+      INCUBATION: 1.2
+      REARING: 1.2
+      POST_FLEDGING: 1.0
+    female:
+      NON_BREEDING: 0.5
+      PRE_BREEDING: 1.0
+      INCUBATION: 2.0
+      REARING: 1.8
+      POST_FLEDGING: 1.0

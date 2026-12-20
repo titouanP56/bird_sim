@@ -7,7 +7,11 @@ from bonelli_ibm.core.config import (
     load_environment_config,
     load_species_config,
 )
-from bonelli_ibm.core.interfaces import EnvironmentInterface
+from bonelli_ibm.core.interfaces import (
+    AgentProtocol,
+    EnvironmentInterface,
+    SteppableEnvironmentProtocol,
+)
 from bonelli_ibm.core.rng import create_rng
 from bonelli_ibm.core.scheduler import SimulationScheduler
 from bonelli_ibm.core.types import (
@@ -25,6 +29,7 @@ from bonelli_ibm.core.types import (
 )
 
 __all__ = [
+    "AgentProtocol",
     "AgentState",
     "AgentTelemetry",
     "EnvironmentConfig",
@@ -39,6 +44,7 @@ __all__ = [
     "SimulationConfig",
     "SimulationScheduler",
     "SpeciesConfig",
+    "SteppableEnvironmentProtocol",
     "TerritorialContext",
     "WeatherState",
     "create_rng",

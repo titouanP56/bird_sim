@@ -1,6 +1,7 @@
 """Pure Step-Selection Function (SSF) movement and spatial memory submodels.
 
-Strictly respects the zero-human hypothesis (no anthropogenic disturbance terms)
+Strictly respects the zero-human hypothesis (no anthropogenic disturbance terms),
+reads all behavioral weights and CPF multipliers from ``SpeciesConfig`` (ADR-04),
 and converts metric nest distances to kilometers before computing cell utilities.
 """
 
@@ -13,21 +14,18 @@ import numpy as np
 from bonelli_ibm.core.config import SpeciesConfig
 from bonelli_ibm.core.types import PhenologyPhase, Sex
 
+# Exact SI unit conversion factor (not a behavioral parameter).
 METERS_PER_KILOMETER: float = 1_000.0
 
-# Default v1 Step-Selection Function weights (ODD §2.1, zero-human 4-term utility)
-DEFAULT_W_UPLIFT: float = 1.0
-DEFAULT_W_HUNT: float = 2.0
-DEFAULT_W_CPF: float = 0.25
-DEFAULT_W_TERRITORIAL: float = 4.0
-DEFAULT_K_MEMORY: float = 0.5
 
-
-def _cpf_phase_multiplier(sex: Sex, breeding_phase: PhenologyPhase) -> float:
+def _cpf_phase_multiplier(
+    sex: Sex,
+    breeding_phase: PhenologyPhase,
+    species_config: SpeciesConfig,
+) -> float:
     """Return the phenology- and sex-dependent Central Place Forager scaling factor.
 
-    Per ODD §2.1, nest-distance penalty is strongest for females during
-    ``INCUBATION`` and ``REARING`` and relaxed during ``NON_BREEDING``.
+    Reads multipliers directly from ``species_config.ssf.cpf_multipliers`` (ADR-04).
     """
     if not isinstance(sex, Sex):
         raise ValueError(f"sex must be a Sex enum value, got {sex!r}.")
@@ -35,14 +33,7 @@ def _cpf_phase_multiplier(sex: Sex, breeding_phase: PhenologyPhase) -> float:
         raise ValueError(
             f"breeding_phase must be a PhenologyPhase enum value, got {breeding_phase!r}."
         )
-
-    if breeding_phase is PhenologyPhase.NON_BREEDING:
-        return 0.5
-    if breeding_phase is PhenologyPhase.INCUBATION:
-        return 2.0 if sex is Sex.FEMALE else 1.2
-    if breeding_phase is PhenologyPhase.REARING:
-        return 1.8 if sex is Sex.FEMALE else 1.2
-    return 1.0
+    return species_config.ssf.get_cpf_multiplier(sex, breeding_phase)
 
 
 def compute_cell_utility(
@@ -54,11 +45,13 @@ def compute_cell_utility(
     neighbor_k95_intensity: float,
     sex: Sex,
     breeding_phase: PhenologyPhase,
-    w_up: float = DEFAULT_W_UPLIFT,
-    w_hunt: float = DEFAULT_W_HUNT,
-    w_cpf: float = DEFAULT_W_CPF,
-    w_terr: float = DEFAULT_W_TERRITORIAL,
-    k_mem: float = DEFAULT_K_MEMORY,
+    species_config: SpeciesConfig,
+    *,
+    w_up: float | None = None,
+    w_hunt: float | None = None,
+    w_cpf: float | None = None,
+    w_terr: float | None = None,
+    k_mem: float | None = None,
 ) -> float:
     """Evaluate the local Step-Selection Function utility score ``U(c')``.
 
@@ -86,11 +79,12 @@ def compute_cell_utility(
             neighboring pairs' ``K95%`` home ranges.
         sex: Individual sex modulating the Central Place Forager constraint.
         breeding_phase: Current phenological phase modulating the CPF weight.
-        w_up: Weight of vertical uplift attraction.
-        w_hunt: Weight of foraging quality and spatial memory.
-        w_cpf: Base weight of Central Place Forager distance penalty (per km).
-        w_terr: Weight of territorial exclusion penalty.
-        k_mem: Learning rate controlling how quickly ``lambda_Exp`` approaches 1 (``>= 0``).
+        species_config: Validated species configuration providing SSF weights and CPF multipliers.
+        w_up: Optional override for vertical uplift attraction weight.
+        w_hunt: Optional override for foraging quality and spatial memory weight.
+        w_cpf: Optional override for base Central Place Forager distance penalty (per km).
+        w_terr: Optional override for territorial exclusion penalty weight.
+        k_mem: Optional override for learning rate controlling ``lambda_Exp`` (``>= 0``).
 
     Returns:
         Scalar utility score ``U(c')``.
@@ -98,17 +92,24 @@ def compute_cell_utility(
     Raises:
         ValueError: If numeric inputs are non-finite or violate physical domains.
     """
+    ssf_cfg = species_config.ssf
+    eff_w_up = ssf_cfg.w_uplift if w_up is None else w_up
+    eff_w_hunt = ssf_cfg.w_hunt if w_hunt is None else w_hunt
+    eff_w_cpf = ssf_cfg.w_cpf if w_cpf is None else w_cpf
+    eff_w_terr = ssf_cfg.w_territorial if w_terr is None else w_terr
+    eff_k_mem = ssf_cfg.k_memory if k_mem is None else k_mem
+
     for value, name in (
         (w_uplift_norm, "w_uplift_norm"),
         (apparent_habitat_quality, "apparent_habitat_quality"),
         (memory_value, "memory_value"),
         (dist_to_nest_km, "dist_to_nest_km"),
         (neighbor_k95_intensity, "neighbor_k95_intensity"),
-        (w_up, "w_up"),
-        (w_hunt, "w_hunt"),
-        (w_cpf, "w_cpf"),
-        (w_terr, "w_terr"),
-        (k_mem, "k_mem"),
+        (eff_w_up, "w_up"),
+        (eff_w_hunt, "w_hunt"),
+        (eff_w_cpf, "w_cpf"),
+        (eff_w_terr, "w_terr"),
+        (eff_k_mem, "k_mem"),
     ):
         if not math.isfinite(value):
             raise ValueError(f"{name} must be finite, got {value}.")
@@ -121,19 +122,19 @@ def compute_cell_utility(
         raise ValueError(
             f"neighbor_k95_intensity must be in [0.0, 1.0], got {neighbor_k95_intensity}."
         )
-    if k_mem < 0.0:
-        raise ValueError(f"k_mem must be >= 0, got {k_mem}.")
+    if eff_k_mem < 0.0:
+        raise ValueError(f"k_mem must be >= 0, got {eff_k_mem}.")
 
     # Memory weight grows asymptotically toward 1.0 with territory experience.
-    lambda_exp = 1.0 - math.exp(-k_mem * experience_years)
+    lambda_exp = 1.0 - math.exp(-eff_k_mem * experience_years)
     foraging_term = (1.0 - lambda_exp) * apparent_habitat_quality + lambda_exp * memory_value
-    effective_w_cpf = w_cpf * _cpf_phase_multiplier(sex, breeding_phase)
+    cpf_weight = eff_w_cpf * _cpf_phase_multiplier(sex, breeding_phase, species_config)
 
     utility = (
-        w_up * w_uplift_norm
-        + w_hunt * foraging_term
-        - effective_w_cpf * dist_to_nest_km
-        - w_terr * neighbor_k95_intensity
+        eff_w_up * w_uplift_norm
+        + eff_w_hunt * foraging_term
+        - cpf_weight * dist_to_nest_km
+        - eff_w_terr * neighbor_k95_intensity
     )
     return float(utility)
 
@@ -149,17 +150,17 @@ def compute_candidate_utilities(
     experience_years: int = 0,
     sex: Sex = Sex.MALE,
     breeding_phase: PhenologyPhase = PhenologyPhase.NON_BREEDING,
-    w_up: float = DEFAULT_W_UPLIFT,
-    w_hunt: float = DEFAULT_W_HUNT,
-    w_cpf: float = DEFAULT_W_CPF,
-    w_terr: float = DEFAULT_W_TERRITORIAL,
-    k_mem: float = DEFAULT_K_MEMORY,
+    w_up: float | None = None,
+    w_hunt: float | None = None,
+    w_cpf: float | None = None,
+    w_terr: float | None = None,
+    k_mem: float | None = None,
 ) -> np.ndarray:
     """Compute vectorized SSF utility scores ``U(c')`` across ``N`` candidate cells.
 
     Converts ``dist_to_nest_m`` from meters to **kilometers** (``dist_to_nest_m / 1000.0``)
     and normalizes ``w_uplift_ms`` by ``species_config.kinematics.min_sink_rate_ms``
-    so all four zero-human utility components remain well-scaled.
+    while sourcing all weights and CPF multipliers from ``species_config.ssf``.
 
     Args:
         w_uplift_ms: 1D array ``(N,)`` of candidate vertical air velocities in m/s.
@@ -172,11 +173,11 @@ def compute_candidate_utilities(
         experience_years: Years of territory tenure ``Exp >= 0``.
         sex: Individual sex modulating the Central Place Forager penalty.
         breeding_phase: Current phenological phase modulating the CPF penalty.
-        w_up: Weight of normalized vertical uplift attraction.
-        w_hunt: Weight of hunting detectability and spatial memory.
-        w_cpf: Base weight of Central Place Forager penalty (per kilometer).
-        w_terr: Weight of neighboring territory exclusion penalty.
-        k_mem: Spatial memory learning rate (``>= 0``).
+        w_up: Optional override for normalized vertical uplift attraction weight.
+        w_hunt: Optional override for hunting detectability and spatial memory weight.
+        w_cpf: Optional override for base Central Place Forager penalty (per kilometer).
+        w_terr: Optional override for neighboring territory exclusion penalty weight.
+        k_mem: Optional override for spatial memory learning rate (``>= 0``).
 
     Returns:
         1D ``float64`` NumPy array of shape ``(N,)`` containing ``U(c')`` values.
@@ -185,6 +186,13 @@ def compute_candidate_utilities(
         ValueError: If candidate arrays are empty, not 1D, have mismatched lengths,
             contain non-finite values, or violate physical bounds.
     """
+    ssf_cfg = species_config.ssf
+    eff_w_up = ssf_cfg.w_uplift if w_up is None else w_up
+    eff_w_hunt = ssf_cfg.w_hunt if w_hunt is None else w_hunt
+    eff_w_cpf = ssf_cfg.w_cpf if w_cpf is None else w_cpf
+    eff_w_terr = ssf_cfg.w_territorial if w_terr is None else w_terr
+    eff_k_mem = ssf_cfg.k_memory if k_mem is None else k_mem
+
     uplift_arr = np.asarray(w_uplift_ms, dtype=np.float64)
     detect_arr = np.asarray(prey_detectability, dtype=np.float64)
     dist_m_arr = np.asarray(dist_to_nest_m, dtype=np.float64)
@@ -221,6 +229,16 @@ def compute_candidate_utilities(
         if not np.all(np.isfinite(memory_arr)):
             raise ValueError("memory_values contains non-finite values.")
 
+    for scalar_val, scalar_name in (
+        (eff_w_up, "w_up"),
+        (eff_w_hunt, "w_hunt"),
+        (eff_w_cpf, "w_cpf"),
+        (eff_w_terr, "w_terr"),
+        (eff_k_mem, "k_mem"),
+    ):
+        if not math.isfinite(scalar_val):
+            raise ValueError(f"{scalar_name} must be finite, got {scalar_val}.")
+
     if np.any(dist_m_arr < 0.0):
         raise ValueError("dist_to_nest_m must contain only non-negative distances.")
     if np.any((detect_arr < 0.0) | (detect_arr > 1.0)):
@@ -229,8 +247,8 @@ def compute_candidate_utilities(
         raise ValueError("neighbor_k95_intensity must lie within [0.0, 1.0].")
     if experience_years < 0:
         raise ValueError(f"experience_years must be >= 0, got {experience_years}.")
-    if k_mem < 0.0 or not math.isfinite(k_mem):
-        raise ValueError(f"k_mem must be finite and >= 0, got {k_mem}.")
+    if eff_k_mem < 0.0:
+        raise ValueError(f"k_mem must be finite and >= 0, got {eff_k_mem}.")
 
     # Normalize vertical uplift by minimal gliding sink rate to keep dimensionless scaling.
     w_uplift_norm = uplift_arr / species_config.kinematics.min_sink_rate_ms
@@ -238,15 +256,15 @@ def compute_candidate_utilities(
     # CRITICAL UNIT CONVERSION: express nest distance in kilometers before scoring U(c').
     dist_to_nest_km = dist_m_arr / METERS_PER_KILOMETER
 
-    lambda_exp = 1.0 - math.exp(-k_mem * experience_years)
+    lambda_exp = 1.0 - math.exp(-eff_k_mem * experience_years)
     foraging_term = (1.0 - lambda_exp) * detect_arr + lambda_exp * memory_arr
-    effective_w_cpf = w_cpf * _cpf_phase_multiplier(sex, breeding_phase)
+    cpf_weight = eff_w_cpf * _cpf_phase_multiplier(sex, breeding_phase, species_config)
 
     utilities = (
-        w_up * w_uplift_norm
-        + w_hunt * foraging_term
-        - effective_w_cpf * dist_to_nest_km
-        - w_terr * neighbor_arr
+        eff_w_up * w_uplift_norm
+        + eff_w_hunt * foraging_term
+        - cpf_weight * dist_to_nest_km
+        - eff_w_terr * neighbor_arr
     )
     return utilities.astype(np.float64, copy=False)
 

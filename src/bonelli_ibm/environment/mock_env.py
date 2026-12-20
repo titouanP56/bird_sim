@@ -54,7 +54,7 @@ class MockEnvironment:
     RIDGE_HEIGHT_M: float = 250.0
     RIDGE_SIGMA_Y_M: float = 161.0235
     OROGRAPHIC_DECAY_SCALE_M: float = 300.0
-    PEAK_THERMAL_VELOCITY_MS: float = 2.5
+    PEAK_THERMAL_VELOCITY_MS: float = 1.5
     NEIGHBOR_BORDER_START_X_M: float = 16_000.0
     NEIGHBOR_BORDER_FULL_X_M: float = 18_000.0
 
@@ -281,8 +281,16 @@ class MockEnvironment:
             if h_agl >= z_i:
                 w_th = 0.0
             else:
-                z_norm = min(max(h_agl / z_i, 0.05), 1.0)
-                vertical_profile = 4.0 * z_norm * (1.0 - z_norm)
+                # Allen (2006) trapezoidal convective mixed-layer profile: thermals reach
+                # full convective velocity (~1.0-1.5 m/s in sunny calm midday) above the
+                # surface layer (~0.06 * z_i ~= 108 m AGL) and taper near the PBL top z_i.
+                z_norm = max(0.0, h_agl / z_i)
+                if z_norm < 0.06:
+                    vertical_profile = 0.35 + 0.65 * (z_norm / 0.06)
+                elif z_norm <= 0.80:
+                    vertical_profile = 1.0
+                else:
+                    vertical_profile = (1.0 - z_norm) / 0.20
                 w_th = self.PEAK_THERMAL_VELOCITY_MS * solar_phase * vertical_profile
 
         return float(w_oro + w_th)

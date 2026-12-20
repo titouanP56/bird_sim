@@ -1,8 +1,10 @@
-"""Protocol contracts decoupling generic agent mechanics from environment engines."""
+"""Protocol contracts decoupling generic agent mechanics, schedulers, and environment engines."""
 
 from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
+
+from bonelli_ibm.core.types import AgentTelemetry
 
 
 @runtime_checkable
@@ -96,5 +98,39 @@ class EnvironmentInterface(Protocol):
 
         Returns:
             Dictionary containing nest coordinates and neighbor territory weights.
+        """
+        ...
+
+
+@runtime_checkable
+class SteppableEnvironmentProtocol(Protocol):
+    """Optional lifecycle hooks implemented by stateful multi-scale environments."""
+
+    def initialize(self) -> None:
+        """Execute static spatial initialization at ``t = 0``."""
+        ...
+
+    def step_daily(self, julian_day: int) -> None:
+        """Update daily ephemeris, phenology, and seasonal KBI for ``julian_day``."""
+        ...
+
+    def step_hourly(self, julian_day: int, hour: int) -> None:
+        """Update hourly synoptic weather and boundary-layer state for ``hour``."""
+        ...
+
+
+@runtime_checkable
+class AgentProtocol(Protocol):
+    """Minimal behavioral contract allowing ``SimulationScheduler`` to step agents."""
+
+    def step(self, t: float, dt: float = 300.0) -> AgentTelemetry:
+        """Execute one behavioral timestep ``t -> t + dt`` and return telemetry.
+
+        Args:
+            t: Current simulation timestamp in seconds.
+            dt: Behavioral timestep duration in seconds.
+
+        Returns:
+            Immutable ``AgentTelemetry`` snapshot after the step completes.
         """
         ...

@@ -1,4 +1,4 @@
-"""Unit tests for pure Step-Selection Function (SSF) movement submodels (Jalon 3.2)."""
+"""Unit tests for pure Step-Selection Function (SSF) movement submodels (Jalon 3.2 & 3.3)."""
 
 from __future__ import annotations
 
@@ -91,6 +91,7 @@ def test_distance_is_converted_to_kilometers_in_candidate_utilities(
         neighbor_k95_intensity=neighbor,
         sex=Sex.MALE,
         breeding_phase=PhenologyPhase.PRE_BREEDING,
+        species_config=species_config,
     )
 
     assert vec_u[0] == pytest.approx(scalar_u)
@@ -159,6 +160,57 @@ def test_directional_preferences_uplift_detectability_nest_and_neighbor(
     p_non = compute_softmax_probabilities(u_female_non_breed)
     assert p_inc[0] > p_inc[1]
     assert p_inc[0] > p_non[0]
+
+
+def test_ssf_weights_and_cpf_multipliers_read_from_species_config(
+    species_config: SpeciesConfig,
+) -> None:
+    """SSF utilities dynamically reflect weights and CPF multipliers from SpeciesConfig (ADR-04)."""
+    custom_female_mults = species_config.ssf.cpf_multipliers.female.model_copy(
+        update={"INCUBATION": 10.0}
+    )
+    custom_mults = species_config.ssf.cpf_multipliers.model_copy(
+        update={"female": custom_female_mults}
+    )
+    custom_ssf = species_config.ssf.model_copy(
+        update={
+            "w_uplift": 0.0,
+            "w_hunt": 5.0,
+            "w_cpf": 1.0,
+            "w_territorial": 9.0,
+            "k_memory": 0.0,
+            "cpf_multipliers": custom_mults,
+        }
+    )
+    custom_cfg = species_config.model_copy(update={"ssf": custom_ssf})
+
+    # With w_uplift=0, k_memory=0, w_hunt=5, w_cpf=1 * 10.0 = 10/km, w_terr=9:
+    # U = 0 + 5 * 0.8 - 10.0 * 2.0 - 9.0 * 0.5 = 4.0 - 20.0 - 4.5 = -20.5
+    vec_u = compute_candidate_utilities(
+        w_uplift_ms=np.array([3.5]),
+        prey_detectability=np.array([0.8]),
+        dist_to_nest_m=np.array([2_000.0]),
+        neighbor_k95_intensity=np.array([0.5]),
+        species_config=custom_cfg,
+        memory_values=np.array([0.1]),
+        experience_years=5,
+        sex=Sex.FEMALE,
+        breeding_phase=PhenologyPhase.INCUBATION,
+    )
+    scalar_u = compute_cell_utility(
+        w_uplift_norm=3.5 / custom_cfg.kinematics.min_sink_rate_ms,
+        apparent_habitat_quality=0.8,
+        memory_value=0.1,
+        experience_years=5,
+        dist_to_nest_km=2.0,
+        neighbor_k95_intensity=0.5,
+        sex=Sex.FEMALE,
+        breeding_phase=PhenologyPhase.INCUBATION,
+        species_config=custom_cfg,
+    )
+
+    assert vec_u[0] == pytest.approx(-20.5)
+    assert scalar_u == pytest.approx(-20.5)
 
 
 def test_select_next_cell_reproducibility_with_same_seed(

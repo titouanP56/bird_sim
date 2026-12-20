@@ -8,7 +8,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from bonelli_ibm.core.types import OpennessClass, PreyPosition
+from bonelli_ibm.core.types import OpennessClass, PhenologyPhase, PreyPosition, Sex
 
 
 class _StrictModel(BaseModel):
@@ -85,10 +85,12 @@ class KinematicsConfig(_StrictModel):
 
 
 class EnergeticsConfig(_StrictModel):
-    """Metabolic rates, locomotion multipliers, digestion, and prey masses."""
+    """Metabolic rates, energy storage caps, locomotion multipliers, digestion, and prey masses."""
 
     bmr_male_kj_day: float = Field(gt=0.0)
     bmr_female_kj_day: float = Field(gt=0.0)
+    energy_max_male_kj: float = Field(gt=0.0)
+    energy_max_female_kj: float = Field(gt=0.0)
     cost_perched_mult_bmr: float = Field(gt=0.0)
     cost_soaring_mult_bmr: float = Field(gt=0.0)
     cost_flapping_mult_bmr: float = Field(gt=0.0)
@@ -105,6 +107,24 @@ class EnergeticsConfig(_StrictModel):
             if mass <= 0.0:
                 raise ValueError(f"Prey mass for '{name}' must be > 0, got {mass}.")
         return self
+
+    def energy_max_kj(self, sex: Sex) -> float:
+        """Return the sex-specific maximum internal energy reserve ``E_max`` in kJ.
+
+        Args:
+            sex: Individual sex (``Sex.MALE`` or ``Sex.FEMALE``).
+
+        Returns:
+            Maximum energy reserve capacity ``E_max`` in kJ.
+
+        Raises:
+            ValueError: If ``sex`` is not a valid ``Sex`` enum member.
+        """
+        if sex is Sex.MALE:
+            return self.energy_max_male_kj
+        if sex is Sex.FEMALE:
+            return self.energy_max_female_kj
+        raise ValueError(f"Unsupported sex value: {sex!r}.")
 
 
 class ForagingConfig(_StrictModel):
@@ -142,6 +162,105 @@ class SpatialConfig(_StrictModel):
         return self
 
 
+class FSMConfig(_StrictModel):
+    """Finite State Machine weather cutoffs, energy/crop hysteresis thresholds, and calendar."""
+
+    storm_wind_speed_ms: float = Field(gt=0.0)
+    heavy_rainfall_mm: float = Field(gt=0.0)
+    soaring_uplift_threshold_ms: float = Field(gt=0.0)
+    give_up_steps: int = Field(ge=1)
+    emergency_energy_threshold: float = Field(gt=0.0, lt=1.0)
+    hunt_energy_threshold: float = Field(gt=0.0, lt=1.0)
+    satiety_energy_threshold: float = Field(gt=0.0, le=1.0)
+    incubation_crop_threshold: float = Field(ge=0.0, lt=1.0)
+    hunt_crop_threshold: float = Field(gt=0.0, lt=1.0)
+    satiety_crop_threshold: float = Field(gt=0.0, le=1.0)
+    intruder_k95_alert_threshold: float = Field(gt=0.0, le=1.0)
+    lay_julian_day: int = Field(ge=1, le=365)
+    incubation_days: int = Field(gt=0)
+    rearing_days: int = Field(gt=0)
+    post_fledging_days: int = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _validate_hysteresis_ordering(self) -> FSMConfig:
+        if not (
+            self.emergency_energy_threshold
+            < self.hunt_energy_threshold
+            < self.satiety_energy_threshold
+        ):
+            raise ValueError(
+                "Energy thresholds must satisfy 0 < emergency < hunt < satiety <= 1."
+            )
+        if not (
+            self.incubation_crop_threshold
+            < self.hunt_crop_threshold
+            < self.satiety_crop_threshold
+        ):
+            raise ValueError(
+                "Crop thresholds must satisfy 0 <= incubation < hunt < satiety <= 1."
+            )
+        return self
+
+
+class CPFPhaseMultipliersConfig(_StrictModel):
+    """Phenology-phase Central Place Forager multipliers for one sex."""
+
+    NON_BREEDING: float = Field(ge=0.0)
+    PRE_BREEDING: float = Field(ge=0.0)
+    INCUBATION: float = Field(ge=0.0)
+    REARING: float = Field(ge=0.0)
+    POST_FLEDGING: float = Field(ge=0.0)
+
+    def for_phase(self, phase: PhenologyPhase) -> float:
+        """Return the CPF scaling factor for ``phase``."""
+        if not isinstance(phase, PhenologyPhase):
+            raise ValueError(f"phase must be a PhenologyPhase enum, got {phase!r}.")
+        return float(getattr(self, phase.value))
+
+
+class CPFMultipliersConfig(_StrictModel):
+    """Sex- and phenology-specific Central Place Forager distance multipliers."""
+
+    male: CPFPhaseMultipliersConfig
+    female: CPFPhaseMultipliersConfig
+
+
+class SSFConfig(_StrictModel):
+    """Step-Selection Function weights, CPF multipliers, and spatial memory parameters."""
+
+    w_uplift: float = Field(ge=0.0)
+    w_hunt: float = Field(ge=0.0)
+    w_cpf: float = Field(ge=0.0)
+    w_territorial: float = Field(ge=0.0)
+    k_memory: float = Field(ge=0.0)
+    memory_learning_rate: float = Field(gt=0.0, le=1.0)
+    memory_grid_resolution_m: float = Field(gt=0.0)
+    default_flight_agl_m: float = Field(gt=0.0)
+    foraging_ring_radii_frac: tuple[float, float]
+    transit_ring_radii_frac: tuple[float, float]
+    surprise_slope_threshold_deg: float = Field(ge=0.0, le=90.0)
+    cpf_multipliers: CPFMultipliersConfig
+
+    @model_validator(mode="after")
+    def _validate_ring_radii(self) -> SSFConfig:
+        for field_name, pair in (
+            ("foraging_ring_radii_frac", self.foraging_ring_radii_frac),
+            ("transit_ring_radii_frac", self.transit_ring_radii_frac),
+        ):
+            inner, outer = pair
+            if not (0.0 < inner < outer <= 1.0):
+                raise ValueError(f"{field_name} must satisfy 0 < inner < outer <= 1.0.")
+        return self
+
+    def get_cpf_multiplier(self, sex: Sex, breeding_phase: PhenologyPhase) -> float:
+        """Return the CPF scaling factor for ``(sex, breeding_phase)``."""
+        if sex is Sex.MALE:
+            return self.cpf_multipliers.male.for_phase(breeding_phase)
+        if sex is Sex.FEMALE:
+            return self.cpf_multipliers.female.for_phase(breeding_phase)
+        raise ValueError(f"Unsupported sex value: {sex!r}.")
+
+
 class SpeciesConfig(_StrictModel):
     """Top-level validated configuration for a raptor species (e.g. bonelli.yaml)."""
 
@@ -152,6 +271,8 @@ class SpeciesConfig(_StrictModel):
     energetics: EnergeticsConfig
     foraging: ForagingConfig
     spatial: SpatialConfig
+    fsm: FSMConfig
+    ssf: SSFConfig
 
 
 # ------------------------------------------------------------------------------
