@@ -26,4 +26,5 @@ src/bonelli_ibm/environment/mock_env.py
 src/bonelli_ibm/environment/trophic.py
 src/bonelli_ibm/io/__init__.py
 src/bonelli_ibm/io/exporter.py
+tests/test_mock_env.py
 tests/test_smoke.py
